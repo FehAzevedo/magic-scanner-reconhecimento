@@ -1,0 +1,41 @@
+name: Atualizar galerias
+on:
+  schedule:
+    - cron: '23 9 * * *'
+  workflow_dispatch:
+    inputs:
+      limite:
+        description: 'Máximo de imagens novas por jogo (teste; vazio = todas)'
+        default: ''
+      publicar:
+        description: 'Publicar a release'
+        type: boolean
+        default: true
+permissions:
+  contents: write
+concurrency: galerias
+jobs:
+  gerar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy==2.* pillow==11.* onnxruntime==1.*
+      - name: Baixar a release atual
+        run: gh release download --dir release
+      - name: Gerar o que falta
+        id: gerar
+        run: python gerar.py release
+        env:
+          LIMITE: ${{ inputs.limite }}
+      - name: Publicar
+        if: steps.gerar.outputs.novas != '0' && (github.event_name == 'schedule' || inputs.publicar)
+        run: gh release create "v${{ steps.gerar.outputs.versao }}" release/* --title "Galerias ${{ steps.gerar.outputs.versao }}" --notes "+${{ steps.gerar.outputs.novas }} vetores." --latest
+      - name: Avisar se alguma fonte falhou
+        if: steps.gerar.outputs.erros != '0'
+        run: exit 1
