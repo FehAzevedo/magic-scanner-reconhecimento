@@ -27,7 +27,7 @@ jobs:
           python-version: '3.12'
       - run: pip install numpy==2.* pillow==11.* onnxruntime==1.*
       - name: Baixar a release atual
-        run: gh release download --dir release
+        run: gh release download --pattern '*' --dir release
       - name: Gerar o que falta
         id: gerar
         run: python gerar.py release
