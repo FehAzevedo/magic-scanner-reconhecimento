@@ -1,7 +1,7 @@
 """Atualiza as galerias (um vetor por carta e idioma) com o que apareceu de novo nas fontes e monta os arquivos da próxima release.
 uso: gerar.py PASTA   (PASTA com os arquivos da release atual; ela é atualizada no lugar). Variáveis: LIMITE (máximo de imagens novas por jogo, p/ teste), HORAS.
 Só acrescenta: carta que sumir de uma fonte continua na galeria; imagem que falhar é tentada de novo na próxima vez."""
-import io, json, os, sys, threading, time, datetime, urllib.error, urllib.request
+import gzip, io, json, os, sys, threading, time, datetime, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor, FIRST_COMPLETED, wait
 from pathlib import Path
 import numpy as np, onnxruntime as ort
@@ -51,14 +51,16 @@ def pokemon():
 
 
 def magic():
-    uri = ler("https://api.scryfall.com/bulk-data/default_cards")["download_uri"]
+    uri = ler("https://api.scryfall.com/bulk-data/default_cards")["jsonl_download_uri"]
     achadas = []
-    for c in ler(uri):
+    for linha in gzip.GzipFile(fileobj=io.BytesIO(baixar(uri))):  # uma carta por linha
+        c = json.loads(linha)
         if c.get("digital") or c.get("image_status") in ("missing", "placeholder"):
             continue
         img = c.get("image_uris") or (c.get("card_faces") or [{}])[0].get("image_uris")
         if img:
             achadas.append((c["id"], c["collector_number"], c["set"], c["lang"], [img["normal"]]))
+    assert achadas, "arquivo do Scryfall sem cartas"
     return achadas
 
 
