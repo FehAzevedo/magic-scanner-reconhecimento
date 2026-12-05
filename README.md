@@ -1,11 +1,11 @@
 # magic-scanner-reconhecimento
 
-Arquivos que o app baixa para reconhecer cartas pela imagem (o app usa Pokémon; as galerias de Magic e Yu-Gi-Oh! são geradas, mas ainda não usadas). Ficam nas [releases](../../releases/latest):
+Arquivos que o app baixa para reconhecer cartas pela imagem (Pokémon, Magic e Yu-Gi-Oh!). Ficam nas [releases](../../releases/latest):
 
-- `pokemon.json`: versão e lista dos arquivos;
-- `pokemon-modelo-1.tflite`: modelo (MobileNetV3-Large do torchvision, BSD-3, ajustado);
-- `pokemon-cartas-*.json`: id, número, total da coleção e idiomas de cada carta;
-- `pokemon-vetores-*.bin`: um vetor de 256 bytes por carta e idioma.
+- `pokemon.json`, `magic.json`, `yugioh.json`: versão e lista dos arquivos de cada jogo;
+- `modelo-2.tflite` (e `.onnx`, usado pelo gerador): modelo dos três jogos (MobileNetV3-Large do torchvision, BSD-3, ajustado);
+- `*-cartas-*.json`: id, número, total ou coleção e idiomas de cada carta;
+- `*-vetores-*.bin`: um vetor de 256 bytes por carta e idioma.
 
 A tarefa em `.github/workflows/gerar.yml` roda todo dia (`gerar.py`) e publica uma release quando há carta nova.
 

@@ -7,7 +7,8 @@ from pathlib import Path
 import numpy as np, onnxruntime as ort
 from PIL import Image
 
-W, H, DIM, ESCALA = 200, 280, 256, 431.48126220703125
+W, H, DIM, ESCALA = 200, 280, 256, 400.0  # int8 = valor x ESCALA; nenhum valor do modelo passa de 0,31
+MODELO = "modelo-2"  # um modelo para os três jogos (train3.py); outro modelo pede galerias novas do zero
 AGENT = "magic-scanner-reconhecimento/1.0"
 LIMITE = int(os.environ.get("LIMITE") or 0)
 FIM = time.time() + float(os.environ.get("HORAS") or 5) * 3600
@@ -109,7 +110,7 @@ def salvar(pasta, jogo, antigo, tudo, versao):
     vetores = np.stack([tudo[(c[0], l)][2] for c in cartas for l in sorted(c[3])])
     for c in cartas:
         c[3] = ",".join(sorted(c[3]))
-    arquivos = dict(modelo="pokemon-modelo-1.tflite", cartas=f"{jogo}-cartas-{versao}.json", vetores=f"{jogo}-vetores-{versao}.bin")
+    arquivos = dict(modelo=f"{MODELO}.tflite", cartas=f"{jogo}-cartas-{versao}.json", vetores=f"{jogo}-vetores-{versao}.bin")
     (pasta / arquivos["cartas"]).write_text(json.dumps(cartas, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     vetores.tofile(pasta / arquivos["vetores"])
     if antigo:
@@ -158,9 +159,8 @@ def atualizar(pasta, jogo, rede, versao):
     return feitas
 
 
-if __name__ == "__main__":
-    pasta = Path(sys.argv[1])
-    rede = ort.InferenceSession(str(pasta / "pokemon-modelo-1.onnx"), providers=["CPUExecutionProvider"])
+def main(pasta):
+    rede = ort.InferenceSession(str(pasta / f"{MODELO}.onnx"), providers=["CPUExecutionProvider"])
     versao = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d-%H%M")
     total, erros = 0, []
     for jogo in (os.environ.get("JOGOS") or "pokemon,magic,yugioh").split(","):
@@ -171,3 +171,7 @@ if __name__ == "__main__":
             print("ERRO", erros[-1], flush=True)
     with open(os.environ.get("GITHUB_OUTPUT") or os.devnull, "a") as f:
         f.write(f"novas={total}\nversao={versao}\nerros={len(erros)}\n")
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]))
