@@ -1,14 +1,16 @@
 """Atualiza as galerias (um vetor por carta e idioma) com o que apareceu de novo nas fontes e monta os arquivos da próxima release.
 uso: gerar.py PASTA   (PASTA com os arquivos da release atual; ela é atualizada no lugar). Variáveis: LIMITE (máximo de imagens novas por jogo, p/ teste), HORAS.
 Só acrescenta: carta que sumir de uma fonte continua na galeria; imagem que falhar é tentada de novo na próxima vez."""
-import gzip, io, json, os, sys, threading, time, datetime, urllib.error, urllib.request
+import gzip, hashlib, io, json, os, sys, threading, time, datetime, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor, FIRST_COMPLETED, wait
 from pathlib import Path
 import numpy as np, onnxruntime as ort
 from PIL import Image
 
 W, H, DIM, ESCALA = 200, 280, 256, 400.0  # int8 = valor x ESCALA; nenhum valor do modelo passa de 0,31
-MODELO = "modelo-2"  # um modelo para os três jogos (train3.py); outro modelo pede galerias novas do zero
+MODELO = "modelo-2"  # um modelo para os três jogos (train3.py); outro modelo pede galerias novas do zero, em outra release
+BUSCA = 196608  # vetores que cabem na busca rápida do app (CAPACITY em searchModel.ts)
+CHEIAS = []  # jogos perto do limite: o gerador publica e falha, para alguém ver
 AGENT = "magic-scanner-reconhecimento/1.0"
 LIMITE = int(os.environ.get("LIMITE") or 0)
 FIM = time.time() + float(os.environ.get("HORAS") or 5) * 3600
@@ -117,7 +119,8 @@ def salvar(pasta, jogo, antigo, tudo, versao):
         for k in ("cartas", "vetores"):
             if antigo["arquivos"][k] != arquivos[k]:
                 (pasta / antigo["arquivos"][k]).unlink()
-    (pasta / f"{jogo}.json").write_text(json.dumps(dict(versao=versao, dim=DIM, escala=ESCALA, arquivos=arquivos, bytes={k: (pasta / v).stat().st_size for k, v in arquivos.items()})), encoding="utf-8")
+    dados = {k: (pasta / v).read_bytes() for k, v in arquivos.items()}
+    (pasta / f"{jogo}.json").write_text(json.dumps(dict(versao=versao, dim=DIM, escala=ESCALA, arquivos=arquivos, bytes={k: len(d) for k, d in dados.items()}, md5={k: hashlib.md5(d).hexdigest() for k, d in dados.items()})), encoding="utf-8")
     return len(cartas), len(vetores)
 
 
@@ -154,6 +157,8 @@ def atualizar(pasta, jogo, rede, versao):
                 if feitas % 2000 == 0:
                     print(f"{jogo}: {feitas}/{len(novas)} (falhas {falhas})", flush=True)
     print(f"{jogo}: +{feitas} vetores, {falhas} sem imagem, {cortes} com algum valor cortado", flush=True)
+    if len(tudo) > BUSCA * 9 // 10:
+        CHEIAS.append(f"{jogo}: {len(tudo)} de {BUSCA} vetores da busca rápida")
     if feitas:
         print(jogo, "agora: %d cartas, %d vetores" % salvar(pasta, jogo, antigo, tudo, versao), flush=True)
     return feitas
@@ -169,6 +174,9 @@ def main(pasta):
         except Exception as e:
             erros.append(f"{jogo}: {e!r}")
             print("ERRO", erros[-1], flush=True)
+    for aviso in CHEIAS:
+        erros.append(aviso)
+        print("ERRO", aviso, flush=True)
     with open(os.environ.get("GITHUB_OUTPUT") or os.devnull, "a") as f:
         f.write(f"novas={total}\nversao={versao}\nerros={len(erros)}\n")
 

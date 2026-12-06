@@ -1,7 +1,7 @@
 name: Atualizar galerias
 on:
   schedule:
-    - cron: '23 9 * * *'
+    - cron: '23 9 * * 1'  # toda segunda: cada galeria nova é um download para todo aparelho
   workflow_dispatch:
     inputs:
       limite:
@@ -20,6 +20,8 @@ jobs:
     timeout-minutes: 355
     env:
       GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: modelo-2  # o app baixa desta release fixa; outro modelo pede outra tag e outro app
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -27,7 +29,7 @@ jobs:
           python-version: '3.12'
       - run: pip install numpy==2.* pillow==11.* onnxruntime==1.*
       - name: Baixar a release atual
-        run: gh release download --pattern '*' --dir release
+        run: gh release download "$TAG" --pattern '*' --dir release
       - name: Gerar o que falta
         id: gerar
         run: python gerar.py release
@@ -35,7 +37,15 @@ jobs:
           LIMITE: ${{ inputs.limite }}
       - name: Publicar
         if: steps.gerar.outputs.novas != '0' && (github.event_name == 'schedule' || inputs.publicar)
-        run: gh release create "v${{ steps.gerar.outputs.versao }}" release/* --title "Galerias ${{ steps.gerar.outputs.versao }}" --notes "+${{ steps.gerar.outputs.novas }} vetores." --latest
+        working-directory: release
+        # Arquivos novos primeiro, os manifests depois, e só então saem os que nenhum manifest usa.
+        run: |
+          gh release view "$TAG" --json assets --jq '.assets[].name' > ../no_ar.txt
+          { echo pokemon.json; echo magic.json; echo yugioh.json; echo modelo-2.onnx; jq -r '.arquivos[]' pokemon.json magic.json yugioh.json; } | sort -u > ../usados.txt
+          while read -r f; do grep -qxF "$f" ../no_ar.txt || gh release upload "$TAG" "$f"; done < ../usados.txt
+          gh release upload "$TAG" pokemon.json magic.json yugioh.json --clobber
+          while read -r f; do grep -qxF "$f" ../usados.txt || gh release delete-asset "$TAG" "$f" -y; done < ../no_ar.txt
+          gh release edit "$TAG" --title "Galerias do modelo-2 (${{ steps.gerar.outputs.versao }})" --notes "+${{ steps.gerar.outputs.novas }} vetores."
       - name: Avisar se alguma fonte falhou
         if: steps.gerar.outputs.erros != '0'
         run: exit 1
